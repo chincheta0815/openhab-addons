@@ -80,6 +80,12 @@
 			<channel id="hdmi-active" typeId="execution-hdmi-active"></channel>
 			<channel id="hdmi-source" typeId="execution-hdmi-source"></channel>
 			<channel id="brightness" typeId="execution-brightness"></channel>
+			<channel id="music-intensity" typeId="execution-music-intensity"></channel>
+			<channel id="game-intensity" typeId="execution-game-intensity"></channel>
+			<channel id="video-intensity" typeId="execution-video-intensity"></channel>
+			<channel id="game-backgroundlighting" typeId="execution-game-background-lighting"></channel>
+			<channel id="video-backgroundlighting" typeId="execution-video-background-lighting"></channel>
+			<channel id="music-palette" typeId="execution-music-palette"></channel>
 		</channels>
 	</channel-group-type>
 </thing:thing-descriptions>

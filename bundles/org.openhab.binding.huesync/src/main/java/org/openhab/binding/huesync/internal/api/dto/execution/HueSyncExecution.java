@@ -94,7 +94,29 @@ public class HueSyncExecution {
      * - number, uint
      * - 0 ... 200 (100 = no brightness reduction/boost compared to input, 0 = max reduction, 200 = max boost)
      */
-    public int brightness;
+    private int brightness;
+
+    /**
+     * 
+     * @return 0 ... 200 (100 = no brightness reduction/boost compared to input, 0 = max reduction, 200 = max boost)
+     */
+    @JsonProperty("brightness")
+    public int getBrightness() {
+        return this.brightness;
+    }
+
+    /*
+     * @param brightness 0 ... 200 (100 = no brightness reduction/boost compared to input, 0 = max reduction, 200 =
+     * max boost)
+     */
+    public void setBrightness(int brightness) {
+        if (brightness < 0 || brightness > 200) {
+            logger.warn("Brightness value [{}] is out of range. Falling back to 100", brightness);
+            this.brightness = 100;
+        } else {
+            this.brightness = brightness;
+        }
+    }
 
     public @Nullable HueSyncExecutionVideo video;
     public @Nullable HueSyncExecutionGame game;

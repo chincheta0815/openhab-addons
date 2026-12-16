@@ -45,6 +45,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
  * Handles the connection to a Hue HDMI Sync Box using the official API.
@@ -83,44 +84,68 @@ public class HueSyncDeviceConnection {
                 defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.SOURCE));
         this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS,
                 defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.BRIGHTNESS));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.GAME.INTENSITY, defaultHandler(
+                HueSyncConstants.ENDPOINTS.COMMANDS.GAME.OBJECT, HueSyncConstants.ENDPOINTS.COMMANDS.GAME.INTENSITY));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.GAME.BACKGROUND_LIGHTING,
+                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.GAME.OBJECT,
+                        HueSyncConstants.ENDPOINTS.COMMANDS.GAME.BACKGROUND_LIGHTING));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.INTENSITY, defaultHandler(
+                HueSyncConstants.ENDPOINTS.COMMANDS.MUSIC.OBJECT, HueSyncConstants.ENDPOINTS.COMMANDS.MUSIC.INTENSITY));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.PALETTE, defaultHandler(
+                HueSyncConstants.ENDPOINTS.COMMANDS.MUSIC.OBJECT, HueSyncConstants.ENDPOINTS.COMMANDS.MUSIC.PALETTE));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.VIDEO.INTENSITY, defaultHandler(
+                HueSyncConstants.ENDPOINTS.COMMANDS.VIDEO.OBJECT, HueSyncConstants.ENDPOINTS.COMMANDS.VIDEO.INTENSITY));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.VIDEO.BACKGROUND_LIGHTING,
+                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.VIDEO.OBJECT,
+                        HueSyncConstants.ENDPOINTS.COMMANDS.VIDEO.BACKGROUND_LIGHTING));
         this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.SYNC,
                 defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.SYNC));
         this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.HDMI,
                 defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.HDMI));
     }
 
-    private Consumer<Command> defaultHandler(String endpoint) {
+    private Consumer<Command> defaultHandler(String... payloadPath) {
         return command -> {
-            execute(endpoint, command);
+            execute(payloadPath, command);
         };
     }
 
-    private void execute(String key, Command command) {
-        this.logger.debug("Command executor: {} - {}", key, command);
+    private void execute(String[] payloadPath, Command command) {
+        this.logger.debug("Command executor: {} - {}", String.join(".", payloadPath), command);
 
         if (!this.connection.isRegistered()) {
             this.logger.warn("Device is not registered - ignoring command: {}", command);
             return;
         }
 
-        String value;
+        if (payloadPath.length == 0) {
+            this.logger.error("No JSON payload path configured for command: {}", command);
+            return;
+        }
+
+        ObjectNode payload = HueSyncConnection.OBJECT_MAPPER.createObjectNode();
+        ObjectNode target = payload;
+        for (int i = 0; i < payloadPath.length - 1; i++) {
+            target = target.putObject(payloadPath[i]);
+        }
+
+        String property = payloadPath[payloadPath.length - 1];
 
         if (command instanceof QuantityType quantityCommand) {
-            value = Integer.toString(quantityCommand.intValue());
+            target.put(property, quantityCommand.intValue());
         } else if (command instanceof OnOffType) {
-            value = command == OnOffType.ON ? "true" : "false";
+            target.put(property, command == OnOffType.ON);
         } else if (command instanceof StringType) {
-            value = '"' + command.toString() + '"';
+            target.put(property, command.toString());
         } else {
             this.logger.warn("Type [{}] not supported by this connection", command.getClass().getCanonicalName());
             return;
         }
 
-        String json = String.format("{ \"%s\": %s }", key, value);
-
         try {
+            String json = HueSyncConnection.OBJECT_MAPPER.writeValueAsString(payload);
             this.connection.executeRequest(HttpMethod.PUT, ENDPOINTS.EXECUTION, json, null);
-        } catch (HueSyncConnectionException exception) {
+        } catch (JsonProcessingException | HueSyncConnectionException exception) {
             exceptionHandler.handle(exception);
         }
     }

@@ -36,6 +36,24 @@ public class HueSyncConstants {
             public static final String HDMI = "hdmiActive";
             public static final String SOURCE = "hdmiSource";
             public static final String BRIGHTNESS = "brightness";
+
+            public static class GAME {
+                public static final String OBJECT = "game";
+                public static final String INTENSITY = "intensity";
+                public static final String BACKGROUND_LIGHTING = "backgroundLighting";
+            }
+
+            public static class MUSIC {
+                public static final String OBJECT = "music";
+                public static final String INTENSITY = "intensity";
+                public static final String PALETTE = "palette";
+            }
+
+            public static class VIDEO {
+                public static final String OBJECT = "video";
+                public static final String INTENSITY = "intensity";
+                public static final String BACKGROUND_LIGHTING = "backgroundLighting";
+            }
         }
     }
 
@@ -53,6 +71,21 @@ public class HueSyncConstants {
             public static final String HDMI = "device-commands#hdmi-active";
             public static final String SOURCE = "device-commands#hdmi-source";
             public static final String BRIGHTNESS = "device-commands#brightness";
+
+            public static class GAME {
+                public static final String INTENSITY = "device-commands#game-intensity";
+                public static final String BACKGROUND_LIGHTING = "device-commands#game-backgroundlighting";
+            }
+
+            public static class MUSIC {
+                public static final String INTENSITY = "device-commands#music-intensity";
+                public static final String PALETTE = "device-commands#music-palette";
+            }
+
+            public static class VIDEO {
+                public static final String INTENSITY = "device-commands#video-intensity";
+                public static final String BACKGROUND_LIGHTING = "device-commands#video-backgroundlighting";
+            }
         }
 
         public static class HDMI {

@@ -102,6 +102,12 @@ Information about an HDMI input connection.
 | hdmi-source | Switch               | R/W        | <details><summary>Source</summary><ul><li>input1</li><li>input2</li><li>input3</li><li>input4</li></ul></details>                                                                                                                                                                                                     |
 | sync-active | Switch               | R/W        | <details><summary>Synchronization</summary><p><b>OFF</b> in case of powersave or passthrough mode, and <b>ON</b> in case of video, game or music mode. When changed from OFF to ON, it will start syncing in last used mode for current source. When changed from ON to OFF, will set passthrough mode.</p></details> |
 | brightness  | Number:Dimensionless | R/W        | <details><summary>Brightness</summary><p><ul><li>0 = max reduction</li><li>100 = no brightness reduction/boost compared to input</li><li>200 = max boost</li></ul></p></details>                                                                                                                                      |
+| music-intensity | String            | R/W        | Music intensity: subtle, moderate, high or intense. |
+| game-intensity  | String            | R/W        | Game intensity: subtle, moderate, high or intense. |
+| video-intensity | String            | R/W        | Video intensity: subtle, moderate, high or intense. |
+| game-backgroundlighting | Switch    | R/W        | Enable or disable background lighting in game mode. |
+| video-backgroundlighting | Switch   | R/W        | Enable or disable background lighting in video mode. |
+| music-palette | String               | R/W        | Music palette: happyEnergetic, happyCalm, melancholicCalm, melancholicEnergetic or neutral. |
 
 ## Example Configuration
 
@@ -169,7 +175,13 @@ String    huesync_mode                     "Mode"                    <switch>   
 Switch    sync_active                      "Sync active"             <switch>                                  {channel="huesync:box:LivingRoom:device-commands#sync-active"}
 Switch    hdmi_active                      "HDMI active"             <switch>                                  {channel="huesync:box:LivingRoom:device-commands#hdmi-active"}
 String    hdmi_source                      "HDMI Source"             <player>                                  {channel="huesync:box:LivingRoom:device-commands#hdmi-source"}
-Dimmer    huesync_brightness               "Brightness"              <slider>                                  {channel="huesync:box:LivingRoom:device-commands#brightness"}
+Number:Dimensionless    huesync_brightness               "Brightness"              <slider>                                  {channel="huesync:box:LivingRoom:device-commands#brightness"}
+String    music_intensity                  "Music Intensity"         <text>                                    {channel="huesync:box:LivingRoom:device-commands#music-intensity"}
+String    game_intensity                   "Game Intensity"          <text>                                    {channel="huesync:box:LivingRoom:device-commands#game-intensity"}
+String    video_intensity                  "Video Intensity"         <text>                                    {channel="huesync:box:LivingRoom:device-commands#video-intensity"}
+Switch    game_background_lighting         "Game Background Lighting" <switch>                                 {channel="huesync:box:LivingRoom:device-commands#game-backgroundlighting"}
+Switch    video_background_lighting        "Video Background Lighting" <switch>                                {channel="huesync:box:LivingRoom:device-commands#video-backgroundlighting"}
+String    music_palette                    "Music Palette"           <text>                                    {channel="huesync:box:LivingRoom:device-commands#music-palette"}
 
 ```
 
@@ -194,6 +206,12 @@ sitemap demo label="Hue Sync Box" {
   Selection item=hdmi_source mappings=[input1="Source 1", input2="Source 2", input3="Source 3", input3="Source 4"]                   
   
   Slider item=huesync_brightness minValue=0 maxValue=200 step=10
+  Selection item=music_intensity mappings=[subtle="Subtle", moderate="Moderate", high="High", intense="Intense"]
+  Selection item=game_intensity mappings=[subtle="Subtle", moderate="Moderate", high="High", intense="Intense"]
+  Selection item=video_intensity mappings=[subtle="Subtle", moderate="Moderate", high="High", intense="Intense"]
+  Selection item=music_palette mappings=[happyEnergetic="Happy Energetic", happyCalm="Happy Calm", melancholicCalm="Melancholic Calm", melancholicEnergetic="Melancholic Energetic", neutral="Neutral"]
+  Switch item=game_background_lighting
+  Switch item=video_background_lighting
  }
  Frame label="HDMI Inputs 1 & 2" icon="iconify:mdi:hdmi-port" {
   Default item=hdmi_in1

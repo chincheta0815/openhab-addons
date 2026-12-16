@@ -292,7 +292,21 @@ public class HueSyncHandler extends BaseThingHandler {
         this.updateState(HueSyncConstants.CHANNELS.COMMANDS.HDMI,
                 executionStatus.hdmiActive ? OnOffType.ON : OnOffType.OFF);
         this.updateState(HueSyncConstants.CHANNELS.COMMANDS.SOURCE, new StringType(executionStatus.hdmiSource));
-        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS, new DecimalType(executionStatus.brightness));
+        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS,
+                new DecimalType(executionStatus.getBrightness()));
+
+        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.GAME.INTENSITY,
+                new StringType(executionStatus.game.getIntensity()));
+        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.GAME.BACKGROUND_LIGHTING,
+                executionStatus.game.getBackgroundLighting() ? OnOffType.ON : OnOffType.OFF);
+        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.INTENSITY,
+                new StringType(executionStatus.music.getIntensity()));
+        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.PALETTE,
+                new StringType(executionStatus.music.getPalette()));
+        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.VIDEO.INTENSITY,
+                new StringType(executionStatus.video.getIntensity()));
+        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.VIDEO.BACKGROUND_LIGHTING,
+                executionStatus.video.getBackgroundLighting() ? OnOffType.ON : OnOffType.OFF);
     }
 
     private synchronized void handleConnection(HueSyncDeviceConnection connectionInstance) {
