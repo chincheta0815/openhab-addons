@@ -233,13 +233,13 @@ public class HueSyncHandler extends BaseThingHandler {
         }
 
         if (task != null) {
-            logger.info("Starting task [{}]", taskId);
+            logger.debug("Starting task [{}]", taskId);
             this.tasks.put(taskId, this.executeTask(task, delay, interval));
         }
     }
 
     private synchronized void stopTasks() {
-        logger.info("Stopping {} task(s): {}", this.tasks.values().size(), String.join(",", this.tasks.keySet()));
+        logger.debug("Stopping {} task(s): {}", this.tasks.values().size(), String.join(",", this.tasks.keySet()));
 
         this.tasks.values().forEach(task -> this.stopTask(task));
         this.tasks.clear();
@@ -270,6 +270,7 @@ public class HueSyncHandler extends BaseThingHandler {
             return;
         }
 
+        this.updateDeviceInformation(deviceStatus);
         this.updateFirmwareInformation(deviceStatus);
         this.updateHdmiInformation(hdmiStatus);
         this.updateExecutionInformation(execution);
@@ -293,6 +294,18 @@ public class HueSyncHandler extends BaseThingHandler {
         }
     }
 
+    private void updateDeviceInformation(HueSyncDeviceDetailed deviceStatus) {
+        this.updateState(HueSyncConstants.CHANNELS.DEVICE.INFORMATION.NAME, new StringType(deviceStatus.name));
+        this.updateState(HueSyncConstants.CHANNELS.DEVICE.INFORMATION.TYPE, new StringType(deviceStatus.deviceType));
+        this.updateState(HueSyncConstants.CHANNELS.DEVICE.INFORMATION.UNIQUEID, new StringType(deviceStatus.uniqueId));
+        this.updateState(HueSyncConstants.CHANNELS.DEVICE.INFORMATION.APILEVEL,
+                new StringType(String.valueOf(deviceStatus.apiLevel)));
+        this.updateState(HueSyncConstants.CHANNELS.DEVICE.INFORMATION.WIFISTATE,
+                new StringType(deviceStatus.wifiState));
+        this.updateState(HueSyncConstants.CHANNELS.DEVICE.INFORMATION.IPADDRESS,
+                new StringType(deviceStatus.ipAddress));
+    }
+
     private void updateFirmwareInformation(HueSyncDeviceDetailed deviceStatus) {
         State firmwareState = new StringType(deviceStatus.firmwareVersion);
         State firmwareAvailableState = new StringType(
@@ -307,13 +320,46 @@ public class HueSyncHandler extends BaseThingHandler {
     }
 
     private void updateExecutionInformation(HueSyncExecution executionStatus) {
-        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MODE, new StringType(executionStatus.getMode()));
-        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.SYNC,
+        this.updateState(HueSyncConstants.CHANNELS.EXECUTION.MODE, new StringType(executionStatus.getMode()));
+        this.updateState(HueSyncConstants.CHANNELS.EXECUTION.SYNCACTIVE,
                 executionStatus.syncActive ? OnOffType.ON : OnOffType.OFF);
-        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.HDMI,
+        this.updateState(HueSyncConstants.CHANNELS.EXECUTION.HDMIACTIVE,
                 executionStatus.hdmiActive ? OnOffType.ON : OnOffType.OFF);
-        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.SOURCE, new StringType(executionStatus.hdmiSource));
-        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS, new DecimalType(executionStatus.brightness));
+        this.updateState(HueSyncConstants.CHANNELS.EXECUTION.HDMISOURCE, new StringType(executionStatus.hdmiSource));
+        this.updateState(HueSyncConstants.CHANNELS.EXECUTION.BRIGHTNESS,
+                new DecimalType(executionStatus.getBrightness()));
+
+        var game = executionStatus.game;
+        if (game != null) {
+            var intensity = game.getIntensity();
+            if (intensity != null) {
+                this.updateState(HueSyncConstants.CHANNELS.EXECUTION.GAME.INTENSITY, new StringType(intensity));
+            }
+            this.updateState(HueSyncConstants.CHANNELS.EXECUTION.GAME.BACKGROUNDLIGHTING,
+                    game.getBackgroundLighting() ? OnOffType.ON : OnOffType.OFF);
+        }
+
+        var music = executionStatus.music;
+        if (music != null) {
+            var intensity = music.getIntensity();
+            if (intensity != null) {
+                this.updateState(HueSyncConstants.CHANNELS.EXECUTION.MUSIC.INTENSITY, new StringType(intensity));
+            }
+            var palette = music.getPalette();
+            if (palette != null) {
+                this.updateState(HueSyncConstants.CHANNELS.EXECUTION.MUSIC.PALETTE, new StringType(palette));
+            }
+        }
+
+        var video = executionStatus.video;
+        if (video != null) {
+            var intensity = video.getIntensity();
+            if (intensity != null) {
+                this.updateState(HueSyncConstants.CHANNELS.EXECUTION.VIDEO.INTENSITY, new StringType(intensity));
+            }
+            this.updateState(HueSyncConstants.CHANNELS.EXECUTION.VIDEO.BACKGROUNDLIGHTING,
+                    video.getBackgroundLighting() ? OnOffType.ON : OnOffType.OFF);
+        }
     }
 
     private synchronized void handleConnection(HueSyncDeviceConnection connectionInstance) {

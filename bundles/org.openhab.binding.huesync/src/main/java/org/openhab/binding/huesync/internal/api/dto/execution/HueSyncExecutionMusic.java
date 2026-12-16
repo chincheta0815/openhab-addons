@@ -12,8 +12,16 @@
  */
 package org.openhab.binding.huesync.internal.api.dto.execution;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * 
@@ -22,6 +30,45 @@ import org.eclipse.jdt.annotation.Nullable;
  */
 @NonNullByDefault
 public class HueSyncExecutionMusic {
-    public @Nullable String intensity;
-    public @Nullable String palette;
+    private final Logger logger = LoggerFactory.getLogger(HueSyncExecutionMusic.class);
+
+    public static final List<String> KNOWN_INTENSITITES = Collections
+            .unmodifiableList(Arrays.asList("subtle", "moderate", "high", "intense"));
+
+    private @Nullable String intensity;
+
+    /**
+     *
+     * @return subtle, moderate, high, intense
+     */
+    @JsonProperty("intensity")
+    public @Nullable String getIntensity() {
+        return this.intensity;
+    }
+
+    /**
+     *
+     * @param intensity subtle, moderate, high, intense
+     */
+    public void setIntensity(String intensity) {
+        if (!HueSyncExecutionMusic.KNOWN_INTENSITITES.contains(intensity)) {
+            logger.warn("Unknown intensity received: {}. Falling back to 'subtle'", intensity);
+        }
+
+        this.intensity = intensity;
+    }
+
+    public static final List<String> KNOWN_PALETTES = Collections.unmodifiableList(
+            Arrays.asList("happyEnergetic", "happyCalm", "melancholicCalm", "melancholicEnergetic", "neutral"));
+
+    private @Nullable String palette;
+
+    /**
+     *
+     * @return happyEnergetic, happyCalm, melancholicCalm, melancholicEnergetic, neutral
+     */
+    @JsonProperty("palette")
+    public @Nullable String getPalette() {
+        return this.palette;
+    }
 }

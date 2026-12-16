@@ -45,6 +45,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Handles the connection to a Hue HDMI Sync Box using the official API.
@@ -77,50 +78,77 @@ public class HueSyncDeviceConnection {
     // #region private
 
     private void registerCommandHandlers() {
-        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.MODE,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.MODE));
-        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.SOURCE,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.SOURCE));
-        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.BRIGHTNESS));
-        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.SYNC,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.SYNC));
-        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.HDMI,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.HDMI));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.DEVICE.INFORMATION.NAME,
+                defaultHandler(HueSyncConstants.JSON.DEVICE.NAME));
+
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.EXECUTION.HDMIACTIVE,
+                defaultHandler(HueSyncConstants.JSON.EXECUTION.HDMIACTIVE));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.EXECUTION.HDMISOURCE,
+                defaultHandler(HueSyncConstants.JSON.EXECUTION.HDMISOURCE));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.EXECUTION.MODE,
+                defaultHandler(HueSyncConstants.JSON.EXECUTION.MODE));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.EXECUTION.SYNCACTIVE,
+                defaultHandler(HueSyncConstants.JSON.EXECUTION.SYNCACTIVE));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.EXECUTION.BRIGHTNESS,
+                defaultHandler(HueSyncConstants.JSON.EXECUTION.BRIGHTNESS));
+
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.EXECUTION.GAME.INTENSITY, defaultHandler(
+                HueSyncConstants.JSON.EXECUTION.GAME.ROOT, HueSyncConstants.JSON.EXECUTION.GAME.INTENSITY));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.EXECUTION.GAME.BACKGROUNDLIGHTING, defaultHandler(
+                HueSyncConstants.JSON.EXECUTION.GAME.ROOT, HueSyncConstants.JSON.EXECUTION.GAME.BACKGROUNDLIGHTING));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.EXECUTION.MUSIC.INTENSITY, defaultHandler(
+                HueSyncConstants.JSON.EXECUTION.MUSIC.ROOT, HueSyncConstants.JSON.EXECUTION.MUSIC.INTENSITY));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.EXECUTION.MUSIC.PALETTE, defaultHandler(
+                HueSyncConstants.JSON.EXECUTION.MUSIC.ROOT, HueSyncConstants.JSON.EXECUTION.MUSIC.PALETTE));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.EXECUTION.VIDEO.INTENSITY, defaultHandler(
+                HueSyncConstants.JSON.EXECUTION.VIDEO.ROOT, HueSyncConstants.JSON.EXECUTION.VIDEO.INTENSITY));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.EXECUTION.VIDEO.BACKGROUNDLIGHTING, defaultHandler(
+                HueSyncConstants.JSON.EXECUTION.VIDEO.ROOT, HueSyncConstants.JSON.EXECUTION.VIDEO.BACKGROUNDLIGHTING));
     }
 
-    private Consumer<Command> defaultHandler(String endpoint) {
+    private Consumer<Command> defaultHandler(String... payloadPath) {
         return command -> {
-            execute(endpoint, command);
+            execute(command, payloadPath);
         };
     }
 
-    private void execute(String key, Command command) {
-        this.logger.debug("Command executor: {} - {}", key, command);
+    private void execute(Command command, String... payloadPath) {
+        this.logger.debug("Command executor: {} - {}", String.join(".", payloadPath), command);
 
         if (!this.connection.isRegistered()) {
             this.logger.warn("Device is not registered - ignoring command: {}", command);
             return;
         }
 
-        String value;
+        if (payloadPath.length == 0) {
+            this.logger.error("No JSON payload path configured for command: {}", command);
+            return;
+        }
+
+        ObjectNode payload = HueSyncConnection.OBJECT_MAPPER.createObjectNode();
+
+        ObjectNode target = payload;
+        for (int i = 0; i < payloadPath.length - 1; i++) {
+            target = target.putObject(payloadPath[i]);
+        }
+
+        String property = payloadPath[payloadPath.length - 1];
 
         if (command instanceof QuantityType quantityCommand) {
-            value = Integer.toString(quantityCommand.intValue());
+            target.put(property, quantityCommand.intValue());
         } else if (command instanceof OnOffType) {
-            value = command == OnOffType.ON ? "true" : "false";
+            target.put(property, command == OnOffType.ON);
         } else if (command instanceof StringType) {
-            value = '"' + command.toString() + '"';
+            target.put(property, command.toString());
         } else {
             this.logger.warn("Type [{}] not supported by this connection", command.getClass().getCanonicalName());
             return;
         }
 
-        String json = String.format("{ \"%s\": %s }", key, value);
-
         try {
+            String json = HueSyncConnection.OBJECT_MAPPER.writeValueAsString(payload);
             this.connection.executeRequest(HttpMethod.PUT, ENDPOINTS.EXECUTION, json, null);
-        } catch (HueSyncConnectionException exception) {
+        } catch (JacksonException | HueSyncConnectionException exception) {
             exceptionHandler.handle(exception);
         }
     }
