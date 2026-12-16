@@ -28,24 +28,29 @@ import org.eclipse.jdt.annotation.Nullable;
 public class HueSyncDevice {
     /** Friendly name of the device */
     public @Nullable String name;
+
     /** Device Type identifier */
     public @Nullable String deviceType;
+
     /**
      * Capitalized hex string of the 6 byte / 12 characters device id without
      * delimiters. Used as unique id on label, certificate common name, hostname
      * etc.
      */
     public @Nullable String uniqueId;
+
     /**
      * Increased between firmware versions when api changes. Only apiLevel >= 7 is
      * supported.
      */
     public int apiLevel = 0;
+
     /**
      * User readable version of the device firmware, starting with decimal major
      * .minor .maintenance format e.g. “1.12.3”
      */
     public @Nullable String firmwareVersion;
+
     /**
      * Build number of the firmware. Unique for every build with newer builds
      * guaranteed a higher number than older.

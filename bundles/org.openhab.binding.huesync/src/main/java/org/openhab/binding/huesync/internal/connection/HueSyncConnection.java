@@ -13,9 +13,18 @@
 package org.openhab.binding.huesync.internal.connection;
 
 import java.io.IOException;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.UnknownHostException;
 import java.security.cert.CertificateException;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -25,10 +34,12 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.HttpResponseException;
+import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.eclipse.jetty.http.MimeTypes;
+import org.eclipse.jetty.io.Transport;
 import org.openhab.binding.huesync.internal.HueSyncConstants.ENDPOINTS;
 import org.openhab.binding.huesync.internal.config.HueSyncConfiguration;
 import org.openhab.binding.huesync.internal.exceptions.HueSyncConnectionException;
@@ -48,6 +59,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 
  * @author Patrik Gfeller - Initial Contribution
  * @author Patrik Gfeller - Issue #18376, Exception message is not resolved using language resource strings
+ * @author Rouven Weiler - Support asynchronous device updates
+ * @author Rouven Weiler - Verify TLS identity using the device ID
  */
 @NonNullByDefault
 public class HueSyncConnection {
@@ -64,12 +77,51 @@ public class HueSyncConnection {
 
     private final Integer port;
     private final String host;
+    private final @Nullable Transport deviceTransport;
 
     private final ServiceRegistration<?> tlsProviderService;
     private final HttpClient httpClient;
     private final URI deviceUri;
 
     private @Nullable HueSyncAuthenticationResult authentication = null;
+
+    /** Keeps the resolved IP address while providing the device ID as the TLS peer name. */
+    private static final class DeviceIdentityTransport extends Transport.Wrapper {
+        private final String deviceId;
+
+        private DeviceIdentityTransport(String deviceId) {
+            super(Transport.TCP_IP);
+            this.deviceId = deviceId;
+        }
+
+        @Override
+        public boolean equals(@Nullable Object other) {
+            return other instanceof DeviceIdentityTransport transport && deviceId.equals(transport.deviceId);
+        }
+
+        @Override
+        public int hashCode() {
+            return deviceId.hashCode();
+        }
+
+        @Override
+        @NonNullByDefault({})
+        public void connect(SocketAddress socketAddress, Map<String, Object> context) {
+            if (!(socketAddress instanceof InetSocketAddress address) || address.getAddress() == null
+                    || context == null) {
+                throw new IllegalArgumentException("Expected a resolved IP address");
+            }
+            InetAddress resolved = address.getAddress();
+            try {
+                InetAddress peer = resolved instanceof Inet6Address ipv6
+                        ? Inet6Address.getByAddress(deviceId, ipv6.getAddress(), ipv6.getScopeId())
+                        : InetAddress.getByAddress(deviceId, resolved.getAddress());
+                super.connect(new InetSocketAddress(peer, address.getPort()), context);
+            } catch (UnknownHostException exception) {
+                throw new IllegalStateException("Invalid resolved IP address", exception);
+            }
+        }
+    }
 
     private class Request {
 
@@ -94,14 +146,7 @@ public class HueSyncConnection {
         }
 
         protected ContentResponse execute() throws InterruptedException, ExecutionException, TimeoutException {
-            String uri = String.format(REQUEST_FORMAT, host, port, API, endpoint);
-
-            var request = httpClient.newRequest(uri).method(method).timeout(1, TimeUnit.SECONDS);
-            if (!payload.isBlank()) {
-                request.body(new StringRequestContent(MimeTypes.Type.APPLICATION_JSON_UTF_8.asString(), payload));
-            }
-
-            return request.send();
+            return prepareRequest(method, endpoint, payload).send();
         }
     }
 
@@ -111,10 +156,16 @@ public class HueSyncConnection {
             throws CertificateException, IOException, URISyntaxException {
         this.host = configuration.host;
         this.port = configuration.port;
+        String deviceId = configuration.deviceId.trim().toLowerCase(Locale.ROOT);
+        if (!configuration.hasValidDeviceId()) {
+            throw new CertificateException("Device ID must contain exactly 12 hexadecimal characters");
+        }
+        this.deviceTransport = deviceId.isEmpty() ? null : new DeviceIdentityTransport(deviceId);
 
         this.deviceUri = new URI(String.format("https://%s:%s", this.host, this.port));
 
-        HueSyncTrustManagerProvider trustManagerProvider = new HueSyncTrustManagerProvider(this.host, this.port);
+        HueSyncTrustManagerProvider trustManagerProvider = new HueSyncTrustManagerProvider(
+                deviceId.isEmpty() ? this.host : deviceId, this.port, deviceId.isEmpty() ? null : deviceId);
         BundleContext context = FrameworkUtil.getBundle(getClass()).getBundleContext();
 
         this.tlsProviderService = context.registerService(TlsTrustManagerProvider.class.getName(), trustManagerProvider,
@@ -147,6 +198,53 @@ public class HueSyncConnection {
 
     protected @Nullable <T> T executeGetRequest(String endpoint, Class<T> type) throws HueSyncConnectionException {
         return this.executeRequest(new Request(endpoint), type);
+    }
+
+    protected CompletableFuture<Boolean> executePutAsync(String endpoint, String payload) {
+        CompletableFuture<Boolean> future = new CompletableFuture<>();
+        var request = prepareRequest(HttpMethod.PUT, endpoint, payload);
+        future.whenComplete((ignored, failure) -> {
+            if (future.isCancelled()) {
+                request.abort(new CancellationException("Hue Sync request cancelled"));
+            }
+        });
+        request.send(result -> {
+            try {
+                Throwable failure = result.getFailure();
+                if (failure instanceof HttpResponseException responseException) {
+                    handleResponseStatus(responseException.getResponse().getStatus(), responseException);
+                } else if (failure != null) {
+                    Exception cause = failure instanceof Exception exception ? exception : new Exception(failure);
+                    throw new HueSyncConnectionException("@text/connection.generic-error", cause);
+                }
+                Response response = result.getResponse();
+                if (response == null) {
+                    throw new HueSyncConnectionException("@text/connection.generic-error");
+                }
+                if (response.getStatus() != HttpStatus.OK_200) {
+                    handleResponseStatus(response.getStatus(),
+                            new HttpResponseException(response.getReason(), response));
+                }
+                future.complete(true);
+            } catch (HueSyncConnectionException | RuntimeException exception) {
+                future.completeExceptionally(exception);
+            }
+        });
+        return future;
+    }
+
+    private org.eclipse.jetty.client.Request prepareRequest(HttpMethod method, String endpoint, String payload) {
+        String uri = String.format(REQUEST_FORMAT, host, port, API, endpoint);
+        var request = httpClient.newRequest(uri).method(method).timeout(1, TimeUnit.SECONDS);
+        request.followRedirects(false);
+        var localTransport = deviceTransport;
+        if (localTransport != null) {
+            request.transport(localTransport);
+        }
+        if (!payload.isBlank()) {
+            request.body(new StringRequestContent(MimeTypes.Type.APPLICATION_JSON_UTF_8.asString(), payload));
+        }
+        return request;
     }
 
     protected boolean isRegistered() {

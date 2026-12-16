@@ -27,6 +27,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 public class HueSyncDeviceCapabilitiesInfo {
     /** The total number of IR codes configurable */
     public int maxIrCodes;
+
     /** The total number of Presets configurable */
     public int maxPresets;
 }

@@ -24,6 +24,11 @@ public class HueSyncConfiguration {
     public String registrationId = "";
     public String apiAccessToken = "";
     public String host = "";
+    public String deviceId = "";
     public Integer port = 443;
     public Integer statusUpdateInterval = 10;
+
+    public boolean hasValidDeviceId() {
+        return deviceId.isBlank() || deviceId.trim().matches("[0-9A-Fa-f]{12}");
+    }
 }

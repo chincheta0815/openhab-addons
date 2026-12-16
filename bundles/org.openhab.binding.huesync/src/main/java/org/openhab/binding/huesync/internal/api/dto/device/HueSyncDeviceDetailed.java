@@ -34,16 +34,19 @@ public class HueSyncDeviceDetailed extends HueSyncDevice {
 
     /** UTC time when last check for update was performed. */
     public @Nullable Date lastCheckedUpdate;
+
     /**
      * Build number that is available to update to. Item is set to null when there
      * is no update available.
      */
     public int updatableBuildNumber;
+
     /**
      * User readable version of the firmware the device can upgrade to. Item is set
      * to null when there is no update available.
      */
     public @Nullable String updatableFirmwareVersion;
+
     /**
      * 1 = regular;
      * 0 = off in powersave, passthrough or sync mode;

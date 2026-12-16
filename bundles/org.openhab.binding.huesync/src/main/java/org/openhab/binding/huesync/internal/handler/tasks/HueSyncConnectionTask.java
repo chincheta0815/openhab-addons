@@ -48,8 +48,7 @@ public class HueSyncConnectionTask implements Runnable {
         try {
             Configuration cfg = this.handler.getThing().getConfiguration();
 
-            var connection = new HueSyncDeviceConnection(this.httpClient, cfg.as(HueSyncConfiguration.class),
-                    this.exceptionHandler);
+            var connection = new HueSyncDeviceConnection(this.httpClient, cfg.as(HueSyncConfiguration.class));
 
             this.connectedHandler.accept(connection);
         } catch (IOException | URISyntaxException | CertificateException e) {

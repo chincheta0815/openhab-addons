@@ -92,6 +92,10 @@ public class HueSyncDiscoveryParticipant implements MDNSDiscoveryParticipant {
 
                     properties.put(HueSyncConstants.PARAMETER_HOST, service.getHostAddresses()[0]);
                     properties.put(HueSyncConstants.PARAMETER_PORT, service.getPort());
+                    String deviceId = service.getPropertyString("uniqueid");
+                    if (deviceId != null && deviceId.matches("[0-9A-Fa-f]{12}")) {
+                        properties.put(HueSyncConstants.PARAMETER_DEVICE_ID, deviceId);
+                    }
 
                     return DiscoveryResultBuilder.create(uid).withLabel(service.getName()).withProperties(properties)
                             .build();

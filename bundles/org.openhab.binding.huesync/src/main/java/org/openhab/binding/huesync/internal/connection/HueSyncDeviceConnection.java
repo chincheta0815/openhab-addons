@@ -15,10 +15,7 @@ package org.openhab.binding.huesync.internal.connection;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.security.cert.CertificateException;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Objects;
-import java.util.function.Consumer;
+import java.util.concurrent.CompletableFuture;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -34,113 +31,51 @@ import org.openhab.binding.huesync.internal.api.dto.registration.HueSyncRegistra
 import org.openhab.binding.huesync.internal.api.dto.registration.HueSyncRegistrationRequest;
 import org.openhab.binding.huesync.internal.config.HueSyncConfiguration;
 import org.openhab.binding.huesync.internal.exceptions.HueSyncConnectionException;
-import org.openhab.binding.huesync.internal.types.HueSyncExceptionHandler;
-import org.openhab.core.library.types.OnOffType;
-import org.openhab.core.library.types.QuantityType;
-import org.openhab.core.library.types.StringType;
-import org.openhab.core.thing.Channel;
-import org.openhab.core.types.Command;
-import org.openhab.core.types.RefreshType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Handles the connection to a Hue HDMI Sync Box using the official API.
  * 
  * @author Patrik Gfeller - Initial Contribution
  * @author Patrik Gfeller - Issue #18376, Exception message is not resolved using language resource strings
+ * @author Rouven Weiler - Separate device operations from channel commands
  */
 @NonNullByDefault
 public class HueSyncDeviceConnection {
     private final Logger logger = LoggerFactory.getLogger(HueSyncDeviceConnection.class);
 
     private final HueSyncConnection connection;
-    private final HueSyncExceptionHandler exceptionHandler;
 
-    private final Map<String, Consumer<Command>> deviceCommandExecutors = new HashMap<>();
-
-    public HueSyncDeviceConnection(HttpClient httpClient, HueSyncConfiguration configuration,
-            HueSyncExceptionHandler exceptionHandler) throws CertificateException, IOException, URISyntaxException {
-        this.exceptionHandler = exceptionHandler;
-        try {
-            this.connection = new HueSyncConnection(httpClient, configuration);
-
-            registerCommandHandlers();
-        } catch (IOException | URISyntaxException | CertificateException e) {
-            exceptionHandler.handle(e);
-            throw e;
-        }
+    public HueSyncDeviceConnection(HttpClient httpClient, HueSyncConfiguration configuration)
+            throws CertificateException, IOException, URISyntaxException {
+        this.connection = new HueSyncConnection(httpClient, configuration);
     }
 
-    // #region private
-
-    private void registerCommandHandlers() {
-        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.MODE,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.MODE));
-        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.SOURCE,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.SOURCE));
-        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.BRIGHTNESS));
-        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.SYNC,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.SYNC));
-        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.HDMI,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.HDMI));
+    public CompletableFuture<Boolean> updateDeviceName(String name) {
+        ObjectNode payload = HueSyncConnection.OBJECT_MAPPER.createObjectNode();
+        payload.put(HueSyncConstants.JSON.DEVICE.NAME, name);
+        return updateAsync(ENDPOINTS.DEVICE, payload);
     }
 
-    private Consumer<Command> defaultHandler(String endpoint) {
-        return command -> {
-            execute(endpoint, command);
-        };
+    public CompletableFuture<Boolean> updateExecution(ObjectNode payload) {
+        return updateAsync(ENDPOINTS.EXECUTION, payload);
     }
 
-    private void execute(String key, Command command) {
-        this.logger.debug("Command executor: {} - {}", key, command);
-
+    private CompletableFuture<Boolean> updateAsync(String endpoint, ObjectNode payload) {
         if (!this.connection.isRegistered()) {
-            this.logger.warn("Device is not registered - ignoring command: {}", command);
-            return;
+            this.logger.debug("Device is not registered - ignoring update");
+            return CompletableFuture.completedFuture(false);
         }
-
-        String value;
-
-        if (command instanceof QuantityType quantityCommand) {
-            value = Integer.toString(quantityCommand.intValue());
-        } else if (command instanceof OnOffType) {
-            value = command == OnOffType.ON ? "true" : "false";
-        } else if (command instanceof StringType) {
-            value = '"' + command.toString() + '"';
-        } else {
-            this.logger.warn("Type [{}] not supported by this connection", command.getClass().getCanonicalName());
-            return;
-        }
-
-        String json = String.format("{ \"%s\": %s }", key, value);
-
         try {
-            this.connection.executeRequest(HttpMethod.PUT, ENDPOINTS.EXECUTION, json, null);
-        } catch (HueSyncConnectionException exception) {
-            exceptionHandler.handle(exception);
-        }
-    }
-
-    // #endregion
-
-    public void executeCommand(Channel channel, Command command) {
-        String uid = channel.getUID().getAsString();
-        String commandId = channel.getUID().getId();
-
-        this.logger.debug("Channel UID: {} - Command: {}", uid, command.toFullString());
-
-        if (RefreshType.REFRESH.equals(command)) {
-            return;
-        }
-
-        if (this.deviceCommandExecutors.containsKey(commandId)) {
-            Objects.requireNonNull(this.deviceCommandExecutors.get(commandId)).accept(command);
-        } else {
-            this.logger.error("No executor registered for command {} - please report this as an issue", commandId);
+            return this.connection.executePutAsync(endpoint,
+                    HueSyncConnection.OBJECT_MAPPER.writeValueAsString(payload));
+        } catch (JacksonException exception) {
+            return CompletableFuture
+                    .failedFuture(new HueSyncConnectionException("@text/connection.generic-error", exception));
         }
     }
 
